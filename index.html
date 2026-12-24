@@ -58,7 +58,7 @@ canvas {
   width: 120px;
   height: 120px;
   border-radius: 50%;
-  background: #ffffff18;
+  background: #0a142577;
   border: 2px solid #91caff66;
   touch-action: none;
 }
@@ -70,7 +70,7 @@ canvas {
   left: 34px;
   top: 34px;
   border-radius: 50%;
-  background: #8bcaff99;
+  background: #397daabb;
   border: 2px solid #d4ecff;
   pointer-events: none;
 }
@@ -109,7 +109,7 @@ ECHO//REALITY
 <div id="subtitle">THE FORGOTTEN CIVILISATION</div>
 </div>
 
-<div id="message">Explore the forgotten city...</div>
+<div id="message">The city remembers. Find what was erased...</div>
 
 <div id="joystick">
   <div id="stick"></div>
@@ -129,7 +129,7 @@ import * as THREE from
 const scene = new THREE.Scene();
 
 scene.background = new THREE.Color(0x080d20);
-scene.fog = new THREE.FogExp2(0x080d20, 0.018);
+scene.fog = new THREE.FogExp2(0x080d20, 0.026);
 
 const camera = new THREE.PerspectiveCamera(
   65,
@@ -163,7 +163,7 @@ document.body.appendChild(renderer.domElement);
 const ambient = new THREE.HemisphereLight(
   0x9cbaff,
   0x101020,
-  2
+  0.65
 );
 
 scene.add(ambient);
@@ -514,6 +514,72 @@ for (let i = 0; i < 20; i++) {
   orbs.push(orb);
 }
 
+
+// Cinematic ruins, carved silhouettes and atmospheric detail.
+const trim = new THREE.MeshStandardMaterial({color:0x56627a,roughness:.82});
+const cloth = new THREE.MeshStandardMaterial({color:0x111927,roughness:.95,side:THREE.DoubleSide});
+const bronze = new THREE.MeshStandardMaterial({color:0x67584b,metalness:.65,roughness:.45});
+const cyan = new THREE.MeshStandardMaterial({color:0x63dcff,emissive:0x168dff,emissiveIntensity:2});
+function block(parent,w,h,d,x,y,z,mat=stone) {
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+ m.position.set(x,y,z); parent.add(m); return m;
+}
+function column(x,z,h) {
+ const g=new THREE.Group(); g.position.set(x,0,z); scene.add(g);
+ block(g,1.65,.6,1.65,0,.3,0,darkStone);
+ block(g,1.05,h-.7,1.05,0,h/2,0,stone);
+ for(let y=1;y<h;y+=1.4) block(g,1.12,.09,1.12,0,y,0,trim);
+ block(g,1.8,.55,1.8,0,h,0,darkStone);
+ block(g,.12,h*.65,.08,0,h*.55,.56,cyan);
+}
+for(const x of [-8,8]) for(const z of [1,-10,-20,-30]) column(x,z,5+Math.random()*3);
+for(let i=0;i<22;i++){
+ const x=(Math.random()-.5)*60,z=-8-Math.random()*65;
+ if(Math.abs(x)<10) continue;
+ const g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=Math.random();
+ scene.add(g);
+ block(g,2,.5,1.5,0,.25,0,darkStone);
+ const b=block(g,1.4,1.4,1.2,0,1,0,stone);b.rotation.z=.18;
+}
+for(let i=0;i<14;i++){
+ const x=(i%2?1:-1)*(5+Math.random()*8),z=-Math.random()*50;
+ const m=block(scene,.5,.05,1.5,x,.01,z,trim);m.rotation.y=Math.random();
+}
+// Explorer: layered hood, cloak, articulated arms and legs.
+player.remove(body,head,backpack);
+const torso=block(player,.85,1.05,.48,0,1.35,0,cloth);
+block(player,1,.25,.55,0,1.75,0,stone);
+const hood=new THREE.Mesh(new THREE.SphereGeometry(.43,16,12),cloth);
+hood.position.set(0,2.05,0);player.add(hood);
+const face=block(player,.45,.26,.12,0,2.05,-.37,darkStone);
+block(player,.3,.045,.08,0,2.07,-.45,cyan);
+const cape=block(player,1.05,1.4,.12,0,1.05,.32,cloth);cape.rotation.x=-.12;
+block(player,.7,.75,.35,0,1.3,.4,darkStone);
+block(player,.12,.52,.08,0,1.35,.61,cyan);
+const limbs=[];
+for(const side of [-1,1]){
+ const arm=new THREE.Group();arm.position.set(side*.55,1.65,0);player.add(arm);
+ block(arm,.25,.85,.27,0,-.35,0,cloth);
+ block(arm,.28,.2,.3,0,-.72,0,bronze);
+ const leg=new THREE.Group();leg.position.set(side*.27,.85,0);player.add(leg);
+ block(leg,.32,.85,.35,0,-.4,0,darkStone);
+ block(leg,.34,.18,.55,0,-.78,-.1,cloth);
+ limbs.push({arm,leg,side});
+}
+const dustGeo=new THREE.BufferGeometry();
+const dustPos=new Float32Array(900*3);
+for(let i=0;i<900;i++){
+ dustPos[i*3]=(Math.random()-.5)*75;
+ dustPos[i*3+1]=Math.random()*12;
+ dustPos[i*3+2]=(Math.random()-.5)*75-25;
+}
+dustGeo.setAttribute('position',new THREE.BufferAttribute(dustPos,3));
+const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0x78b5d4,size:.06,transparent:true,opacity:.48}));
+scene.add(dust);
+const fill=new THREE.DirectionalLight(0x356d9c,.8);fill.position.set(12,15,-20);scene.add(fill);
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=.85;
+
 // =============================
 // 11. MAIN GAME LOOP
 // =============================
@@ -568,6 +634,16 @@ function animate() {
     );
   }
 
+  const walking=movement.length()>.05;
+  const t=clock.elapsedTime;
+  for(const l of limbs){
+    l.leg.rotation.x=walking?Math.sin(t*9+l.side*Math.PI/2)*.55:0;
+    l.arm.rotation.x=walking?-Math.sin(t*9+l.side*Math.PI/2)*.4:0;
+  }
+  dust.rotation.y=Math.sin(t*.08)*.03;
+  entranceLight.intensity=80+Math.sin(t*1.5)*18;
+  player.position.x=THREE.MathUtils.clamp(player.position.x,-115,115);
+  player.position.z=THREE.MathUtils.clamp(player.position.z,-115,115);
   // Floating lights.
 
   const time = clock.elapsedTime;
