@@ -131,7 +131,7 @@ ECHO//REALITY
 <div id="subtitle">THE FORGOTTEN CIVILISATION</div>
 </div>
 
-<div id="message">The city remembers. Find what was erased...</div>
+<div id="message">Level 1: the door needs two of you. Stand on a glowing plate.</div>
 
 <div id="joystick">
   <div id="stick"></div>
@@ -153,7 +153,7 @@ import * as THREE from
 const scene = new THREE.Scene();
 
 scene.background = new THREE.Color(0x080d20);
-scene.fog = new THREE.FogExp2(0x080d20, 0.026);
+scene.fog = new THREE.FogExp2(0x080d20, 0.018);
 
 const camera = new THREE.PerspectiveCamera(
   70,
@@ -313,7 +313,7 @@ for (let x = -5; x <= 5; x++) {
 
   for (let z = -5; z <= 5; z++) {
 
-    if (Math.abs(x) < 2 && z > -3 && z < 2) {
+    if (Math.abs(x) < 2 && z > -3) { // keep the start and gate clear
       continue;
     }
 
@@ -329,6 +329,14 @@ for (let x = -5; x <= 5; x++) {
         4 + Math.random() * 3
       );
     }
+  }
+}
+
+// Outer districts of the open world.
+for (let x = -108; x <= 108; x += 18) {
+  for (let z = -108; z <= 108; z += 18) {
+    if (x > -55 && x < 55 && z > -72 && z < 32) continue;
+    if (Math.random() < 0.65) building(x, z, 5+Math.random()*5, 5+Math.random()*18, 5+Math.random()*5);
   }
 }
 
@@ -442,7 +450,14 @@ function updateCamera() {
     targetZ
   );
 
-  camera.position.lerp(target, 0.12);
+  // Pull the camera in front of any wall behind the player.
+  const head = player.position.clone().setY(1.8);
+  const ray = new THREE.Ray(head, target.clone().sub(head).normalize());
+  let reach = head.distanceTo(target), hit = new THREE.Vector3();
+  for (const b of walls()) if (ray.intersectBox(b, hit)) reach = Math.min(reach, head.distanceTo(hit) - .3);
+  const blockedView = reach < head.distanceTo(target);
+  ray.at(Math.max(.5, reach), target);
+  camera.position.lerp(target, blockedView ? 1 : 0.12);
 
   camera.lookAt(
     player.position.x,
@@ -604,72 +619,81 @@ for(let i=0;i<14;i++){
  const x=(i%2?1:-1)*(5+Math.random()*8),z=-Math.random()*50;
  const m=block(scene,.5,.05,1.5,x,.01,z,trim);m.rotation.y=Math.random();
 }
-// Explorer: layered hood, cloak, articulated arms and legs.
+// Explorer: rounded human figure with jointed arms and legs. Front faces -z.
 player.remove(body,head,backpack);
-const torso=block(player,.85,1.05,.48,0,1.35,0,cloth);
-block(player,1,.25,.55,0,1.75,0,stone);
-const hood=new THREE.Mesh(new THREE.SphereGeometry(.43,16,12),cloth);
-hood.position.set(0,2.05,0);player.add(hood);
-const face=block(player,.45,.26,.12,0,2.05,-.37,darkStone);
-block(player,.3,.045,.08,0,2.07,-.45,cyan);
-const cape=block(player,1.05,1.4,.12,0,1.05,.32,cloth);cape.rotation.x=-.12;
-block(player,.7,.75,.35,0,1.3,.4,darkStone);
-block(player,.12,.52,.08,0,1.35,.61,cyan);
+const mat=(color,roughness=.8,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+const skin=mat(0xc58c6d,.6), hair=mat(0x1d1512), coat=mat(0x2f5578), pants=mat(0x252a36),
+      leather=mat(0x5a3d2b,.65), steel=mat(0x9aabba,.35,.7);
+function part(parent,geo,m,x,y,z){
+  const o=new THREE.Mesh(geo,m); o.position.set(x,y,z); o.castShadow=true; parent.add(o); return o;
+}
+const cap=(r,l)=>new THREE.CapsuleGeometry(r,l,6,14), ball=r=>new THREE.SphereGeometry(r,20,16);
+part(player,cap(.27,.42),coat,0,1.35,0).scale.z=.7;                 // chest
+part(player,cap(.23,.1),pants,0,.98,0).scale.z=.72;                 // hips
+part(player,new THREE.CylinderGeometry(.235,.235,.09,20),leather,0,1.07,0).scale.z=.74;
+part(player,new THREE.CylinderGeometry(.09,.1,.14,12),skin,0,1.81,0);
+part(player,ball(.21),skin,0,2.02,0).scale.y=1.12;
+part(player,ball(.225),hair,0,2.08,.035);
+for(const x of [-.07,.07]) part(player,ball(.025),hair,x,2.03,-.2);
+part(player,ball(.033),skin,0,1.975,-.21);
+part(player,new THREE.TorusGeometry(.17,.065,10,24),mat(0xa8402f),0,1.75,0).rotation.x=Math.PI/2; // scarf
+part(player,cap(.18,.32),leather,0,1.38,.27).scale.z=.7;            // backpack
+part(player,ball(.06),cyan,0,1.5,.41);
+part(player,ball(.055),cyan,0,1.45,-.2);                            // echo core
 const limbs=[];
 for(const side of [-1,1]){
- const arm=new THREE.Group();arm.position.set(side*.55,1.65,0);player.add(arm);
- block(arm,.25,.85,.27,0,-.35,0,cloth);
- block(arm,.28,.2,.3,0,-.72,0,bronze);
- const leg=new THREE.Group();leg.position.set(side*.27,.85,0);player.add(leg);
- block(leg,.32,.85,.35,0,-.4,0,darkStone);
- block(leg,.34,.18,.55,0,-.78,-.1,cloth);
- limbs.push({arm,leg,side});
+  const arm=new THREE.Group(); arm.name='arm'+side; arm.position.set(side*.37,1.6,0); arm.rotation.z=side*.08; player.add(arm);
+  part(arm,cap(.095,.24),coat,0,-.18,0);
+  const elbow=new THREE.Group(); elbow.name='elbow'+side; elbow.position.y=-.38; arm.add(elbow);
+  part(elbow,cap(.08,.22),coat,0,-.14,0);
+  part(elbow,ball(.085),skin,0,-.36,0);
+  const leg=new THREE.Group(); leg.name='leg'+side; leg.position.set(side*.15,.94,0); player.add(leg);
+  part(leg,cap(.125,.24),pants,0,-.21,0);
+  const knee=new THREE.Group(); knee.name='knee'+side; knee.position.y=-.45; leg.add(knee);
+  part(knee,cap(.105,.22),pants,0,-.18,0);
+  part(knee,cap(.11,.17),leather,0,-.39,-.07).rotation.x=Math.PI/2;  // boot
+  part(knee,new THREE.CylinderGeometry(.125,.12,.14,14),steel,0,-.28,0);
+  limbs.push({arm,elbow,leg,knee,side});
 }
 
-// Character identity details: layered shoulder guards, utility belt,
-// field equipment, hood trim and a bright ECHO energy core.
-const leather = new THREE.MeshStandardMaterial({color:0x302b2b,roughness:.88});
-const steel = new THREE.MeshStandardMaterial({color:0x8495a8,metalness:.72,roughness:.32});
-const warmGlow = new THREE.MeshStandardMaterial({color:0xffc878,emissive:0x9a4b12,emissiveIntensity:1.15});
-function detailBox(parent,w,h,d,x,y,z,mat,rx=0,ry=0,rz=0) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
-  m.position.set(x,y,z); m.rotation.set(rx,ry,rz); parent.add(m); return m;
+// Graphics: stone ground, lit windows, stars, moon and shadows.
+const cv=document.createElement('canvas'); cv.width=cv.height=256;
+const g2=cv.getContext('2d');
+for(let y=0;y<4;y++) for(let x=0;x<4;x++){
+  const v=Math.random()*28|0;
+  g2.fillStyle=`rgb(${40+v},${50+v},${72+v})`; g2.fillRect(x*64+2,y*64+2,60,60);
 }
-function detailSphere(parent,r,x,y,z,mat) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r,16,12),mat);
-  m.position.set(x,y,z); parent.add(m); return m;
+for(let i=0;i<1600;i++){ g2.fillStyle='rgba(0,0,0,.25)'; g2.fillRect(Math.random()*256,Math.random()*256,2,2); }
+const tiles=new THREE.CanvasTexture(cv);
+tiles.wrapS=tiles.wrapT=THREE.RepeatWrapping; tiles.repeat.set(40,40);
+tiles.colorSpace=THREE.SRGBColorSpace; tiles.anisotropy=4;
+ground.material=new THREE.MeshStandardMaterial({map:tiles,roughness:.9});
+
+const windowMat=new THREE.MeshBasicMaterial({color:0xffc878});
+const windowGeo=new THREE.PlaneGeometry(.35,.55);
+for(const o of [...scene.children]){
+  if(!o.isGroup || o.children[1]?.material!==blueGlow) continue;
+  const {width:w,height:h,depth:d}=o.children[0].geometry.parameters;
+  for(let y=1.5;y<h-1;y+=1.8) for(const x of [-w*.3,w*.3])
+    if(Math.random()<.3) part(o,windowGeo,windowMat,x,y,d/2+.02).castShadow=false;
 }
-const hoodRim = new THREE.Mesh(new THREE.TorusGeometry(.36,.055,8,24,Math.PI),steel);
-hoodRim.position.set(0,2.13,-.015);
-hoodRim.rotation.set(Math.PI/2,0,Math.PI);
-player.add(hoodRim);
-detailBox(player,1.12,.18,.62,0,1.88,.02,leather);
-for (const side of [-1,1]) {
-  detailBox(player,.42,.22,.55,side*.49,1.72,.015,bronze,0,0,side*-.12);
-  detailBox(player,.11,.5,.12,side*.38,1.38,-.255,steel,0,0,side*.08);
-  detailBox(player,.22,.3,.22,side*.48,1.18,.48,leather);
+const starPos=[];
+for(let i=0;i<700;i++){
+  const a=Math.random()*Math.PI*2, r=200+Math.random()*150;
+  starPos.push(Math.cos(a)*r, 10+Math.random()*160, Math.sin(a)*r);
 }
-detailBox(player,.13,.92,.055,-.18,1.38,-.265,bronze,0,0,-.32);
-detailBox(player,.13,.92,.055,.18,1.38,-.27,bronze,0,0,.32);
-detailBox(player,.34,.34,.12,0,1.43,-.34,darkStone);
-detailSphere(player,.105,0,1.44,-.42,cyan);
-detailSphere(player,.045,0,1.44,-.49,warmGlow);
-detailBox(player,.88,.13,.54,0,.94,0,leather);
-detailBox(player,.18,.16,.08,0,.94,-.3,steel);
-for (const side of [-1,1]) {
-  detailBox(player,.2,.25,.22,side*.48,.96,.02,leather);
-  detailBox(player,.07,.08,.04,side*.48,.98,-.105,warmGlow);
-}
-detailBox(player,.18,.48,.18,.43,1.38,.48,steel,0,0,-.12);
-detailSphere(player,.095,.43,1.68,.48,cyan);
-const antenna = new THREE.Mesh(new THREE.CylinderGeometry(.018,.025,.48,8),steel);
-antenna.position.set(.29,2.02,.36);
-player.add(antenna);
-detailSphere(player,.055,.29,2.27,.36,warmGlow);
-for (const side of [-1,1]) {
-  detailBox(player,.36,.14,.48,side*.27,.12,-.11,leather);
-  detailBox(player,.34,.16,.12,side*.27,.48,-.205,steel);
-}
+const starGeo=new THREE.BufferGeometry();
+starGeo.setAttribute('position',new THREE.Float32BufferAttribute(starPos,3));
+scene.add(new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xdcebff,size:1.3,fog:false})));
+const moon=new THREE.Mesh(ball(9),new THREE.MeshBasicMaterial({color:0xcfe4ff,fog:false}));
+moon.position.set(-60,75,-220); scene.add(moon);
+
+scene.traverse(o=>{ if(o.isMesh && o.material.isMeshStandardMaterial){ o.receiveShadow=true; if(o!==ground) o.castShadow=true; } });
+mainLight.castShadow=true;
+mainLight.shadow.mapSize.set(1024,1024);
+Object.assign(mainLight.shadow.camera,{left:-25,right:25,top:25,bottom:-25,far:90});
+mainLight.shadow.bias=-.0005;
+scene.add(mainLight.target);
 
 const dustGeo=new THREE.BufferGeometry();
 const dustPos=new Float32Array(900*3);
@@ -689,6 +713,68 @@ renderer.toneMappingExposure=.85;
 // 11. MAIN GAME LOOP
 // =============================
 
+// Level 1: the echo door. You on one plate, your echo on the other.
+const say = text => { const m = document.getElementById("message"); if (m.textContent !== text) m.textContent = text; };
+for (const side of [-1,1]) {
+  block(scene,1.4,7,17,side*5.4,3.5,-13.5,darkStone);
+  block(scene,1.4,7,1,side*5,3.5,-5,darkStone);
+}
+block(scene,12.2,7,1,0,3.5,-22,darkStone);
+const door = block(scene,6.5,9.2,.6,0,4.6,-5,trim);
+block(door,.15,7,.7,0,0,0,cyan);
+const plates = [-4,4].map(x => {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.2,.15,32),
+    new THREE.MeshStandardMaterial({color:0x56627a,emissive:0x168dff,emissiveIntensity:.3}));
+  m.position.set(x,0,2); scene.add(m); return m;
+});
+const memory = new THREE.Mesh(new THREE.OctahedronGeometry(.7), cyan);
+memory.position.set(0,1.6,-18); scene.add(memory);
+let doorOpen = false, complete = false;
+const near = (a,b) => Math.hypot(a.position.x-b.position.x, a.position.z-b.position.z) < 1.2;
+
+function updateLevel(t, delta) {
+  const mine = plates.map(q => near(player,q));
+  const past = plates.map(q => echo.visible && near(echo,q));
+  plates.forEach((q,i) => q.material.emissiveIntensity = mine[i] || past[i] ? 2 : .3);
+  if (!doorOpen && ((mine[0] && past[1]) || (mine[1] && past[0]))) { doorOpen = true; say("The door remembers you both."); }
+  if (doorOpen) door.position.y = Math.max(-4.7, door.position.y - delta*3);
+  else if (mine[0] || mine[1]) say("Stay 3 seconds, then cross to the other plate.");
+  memory.rotation.y = t;
+  for (const c of lost) {
+    c.rotation.y = t;
+    if (c.visible && near(player,c)) { c.visible = false; say(`Memory found in the city: ${++found} of 4`); }
+  }
+  if (doorOpen && !complete && near(player,memory)) {
+    complete = true; memory.visible = false;
+    say("MEMORY 1 RECOVERED: you have been here before. LEVEL 1 COMPLETE");
+  }
+}
+
+// Solid world: everything at body height blocks the player.
+scene.updateMatrixWorld(true);
+const solids = [];
+scene.traverse(o => {
+  if (!o.isMesh || o === ground || o === door || o === memory || plates.includes(o)) return;
+  for (let q = o; q; q = q.parent) if (q === player || q === echo) return;
+  const b = new THREE.Box3().setFromObject(o);
+  if (b.max.y > .6 && b.min.y < 1.8 && b.max.x-b.min.x >= .5 && b.max.z-b.min.z >= .5) solids.push(b);
+});
+const doorBox = new THREE.Box3().setFromObject(door);
+const walls = () => door.position.y > -3 ? [...solids, doorBox] : solids;
+const blocked = (x,z) => walls().some(b => x > b.min.x-.4 && x < b.max.x+.4 && z > b.min.z-.4 && z < b.max.z+.4);
+
+// Memories hidden across the city, each marked by a beam of light.
+const beamMat = new THREE.MeshBasicMaterial({color:0x63dcff,transparent:true,opacity:.18,depthWrite:false});
+const lost = [[30,20],[-40,-30],[20,-70],[-70,60]].map(([x,z]) => {
+  while (blocked(x,z)) x += 1.5;
+  const c = new THREE.Mesh(memory.geometry, cyan);
+  c.position.set(x,1.6,z); scene.add(c);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,60,8), beamMat);
+  beam.position.y = 30; c.add(beam);
+  return c;
+});
+let found = 0;
+
 const clock = new THREE.Clock();
 
 // Your echo: repeats what you did 10 seconds ago.
@@ -696,30 +782,25 @@ const ECHO_DELAY = 10;
 const trail = [];
 const ghost = new THREE.MeshBasicMaterial({color:0x63dcff,transparent:true,opacity:.3,depthWrite:false});
 const echo = player.clone();
-echo.traverse(o => { if (o.isMesh) o.material = ghost; });
+echo.traverse(o => { if (o.isMesh) { o.material = ghost; o.castShadow = o.receiveShadow = false; } });
 echo.visible = false;
 scene.add(echo);
-const echoLimbs = limbs.map(l => ({
-  arm: echo.children[player.children.indexOf(l.arm)],
-  leg: echo.children[player.children.indexOf(l.leg)]
-}));
+const JOINTS = limbs.flatMap(l => [l.arm, l.elbow, l.leg, l.knee]);
+const echoJoints = JOINTS.map(j => echo.getObjectByName(j.name));
 
 function updateEcho(t) {
   trail.push({ t, p: player.position.clone(), r: player.rotation.y,
-    pose: limbs.map(l => [l.arm.rotation.x, l.leg.rotation.x]) });
+    pose: JOINTS.map(j => j.rotation.x) });
   let past = null;
   while (trail.length && trail[0].t <= t - ECHO_DELAY) past = trail.shift();
   if (!past) return;
   if (!echo.visible) {
     echo.visible = true;
-    document.getElementById("message").textContent = "Something is walking in your footsteps...";
+    say("Something is walking in your footsteps...");
   }
   echo.position.copy(past.p);
   echo.rotation.y = past.r;
-  echoLimbs.forEach((l, i) => {
-    l.arm.rotation.x = past.pose[i][0];
-    l.leg.rotation.x = past.pose[i][1];
-  });
+  echoJoints.forEach((j, i) => { j.rotation.x = past.pose[i]; });
 }
 
 function animate() {
@@ -757,10 +838,11 @@ function animate() {
     cameraAngle
   );
 
-  player.position.addScaledVector(
-    movement,
-    delta * 5.4
-  );
+  // Move one axis at a time so you slide along walls.
+  const nextX = player.position.x + movement.x * delta * 5.4;
+  if (!blocked(nextX, player.position.z)) player.position.x = nextX;
+  const nextZ = player.position.z + movement.z * delta * 5.4;
+  if (!blocked(player.position.x, nextZ)) player.position.z = nextZ;
 
   if (movement.length() > 0.05) {
 
@@ -773,9 +855,14 @@ function animate() {
   const walking=movement.length()>.05;
   const t=clock.elapsedTime;
   for(const l of limbs){
-    l.leg.rotation.x=walking?Math.sin(t*9+l.side*Math.PI/2)*.55:0;
-    l.arm.rotation.x=walking?-Math.sin(t*9+l.side*Math.PI/2)*.4:0;
+    const swing=walking?Math.sin(t*9)*l.side:0;
+    l.leg.rotation.x=swing*.6;
+    l.knee.rotation.x=walking?-Math.max(0,-Math.cos(t*9)*l.side)*.9:0;
+    l.arm.rotation.x=walking?-swing*.5:Math.sin(t*1.8)*.03;
+    l.elbow.rotation.x=walking?.45:.12;
   }
+  mainLight.position.set(player.position.x-15,35,player.position.z+10);
+  mainLight.target.position.copy(player.position);
   dust.rotation.y=Math.sin(t*.08)*.03;
   entranceLight.intensity=80+Math.sin(t*1.5)*18;
   player.position.x=THREE.MathUtils.clamp(player.position.x,-115,115);
@@ -790,6 +877,7 @@ function animate() {
   });
 
   updateEcho(time);
+  updateLevel(time, delta);
   updateCamera();
 
   renderer.render(scene, camera);
