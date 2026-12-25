@@ -17,6 +17,8 @@ body {
   background: #080b18;
   font-family: Arial, sans-serif;
   touch-action: none;
+  width: 100vw;
+  height: 100dvh;
 }
 
 canvas {
@@ -85,6 +87,51 @@ canvas {
   pointer-events: none;
 }
 
+/* Landscape-first mobile layout */
+#joystick {
+  left: max(24px, env(safe-area-inset-left));
+  bottom: max(22px, env(safe-area-inset-bottom));
+}
+#hint {
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+}
+#rotateNotice {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px;
+  text-align: center;
+  color: #d8efff;
+  background: radial-gradient(ellipse at center, #142b49 0%, #050914 72%);
+  letter-spacing: 2px;
+}
+#rotateNotice .rotateIcon {
+  font-size: 42px;
+  filter: drop-shadow(0 0 14px #55baff);
+  animation: tiltPhone 1.8s ease-in-out infinite;
+}
+@keyframes tiltPhone {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(90deg); }
+}
+@media (orientation: portrait) and (max-width: 900px) {
+  #rotateNotice { display: flex; }
+  #title, #subtitle, #message, #joystick, #hint { opacity: .18; }
+}
+@media (max-height: 430px) and (orientation: landscape) {
+  #title { top: 10px; left: 14px; font-size: 16px; }
+  #subtitle { font-size: 8px; }
+  #message { top: 58px; left: 14px; font-size: 10px; }
+  #joystick { width: 100px; height: 100px; bottom: 12px; left: 16px; }
+  #stick { left: 27px; top: 27px; }
+  #hint { bottom: 10px; right: 14px; font-size: 9px; }
+}
 #loading {
   position: absolute;
   inset: 0;
@@ -103,6 +150,11 @@ canvas {
 <body>
 
 <div id="loading">AWAKENING...</div>
+<div id="rotateNotice">
+  <div class="rotateIcon">▯</div>
+  <div>ROTATE YOUR DEVICE</div>
+  <small style="color:#91b8d8;letter-spacing:1px">ECHO//REALITY is designed for landscape play</small>
+</div>
 
 <div id="title">
 ECHO//REALITY
@@ -132,7 +184,7 @@ scene.background = new THREE.Color(0x080d20);
 scene.fog = new THREE.FogExp2(0x080d20, 0.026);
 
 const camera = new THREE.PerspectiveCamera(
-  65,
+  70,
   window.innerWidth / window.innerHeight,
   0.1,
   500
@@ -155,6 +207,19 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 document.body.appendChild(renderer.domElement);
+
+// Request landscape on browsers that support orientation locking.
+// The on-screen rotate prompt is the fallback on other devices.
+async function requestLandscape() {
+  try {
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock("landscape");
+    }
+  } catch (error) {
+    // Some browsers only allow orientation lock in installed/fullscreen mode.
+  }
+}
+window.addEventListener("pointerdown", requestLandscape, {once:true});
 
 // =============================
 // 2. LIGHTING
@@ -365,8 +430,8 @@ scene.add(player);
 // =============================
 
 let cameraAngle = 0;
-let cameraHeight = 4;
-let cameraDistance = 8;
+let cameraHeight = 3.6;
+let cameraDistance = 7.2;
 
 function updateCamera() {
 
@@ -566,6 +631,52 @@ for(const side of [-1,1]){
  block(leg,.34,.18,.55,0,-.78,-.1,cloth);
  limbs.push({arm,leg,side});
 }
+
+// Character identity details: layered shoulder guards, utility belt,
+// field equipment, hood trim and a bright ECHO energy core.
+const leather = new THREE.MeshStandardMaterial({color:0x302b2b,roughness:.88});
+const steel = new THREE.MeshStandardMaterial({color:0x8495a8,metalness:.72,roughness:.32});
+const warmGlow = new THREE.MeshStandardMaterial({color:0xffc878,emissive:0x9a4b12,emissiveIntensity:1.15});
+function detailBox(parent,w,h,d,x,y,z,mat,rx=0,ry=0,rz=0) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+  m.position.set(x,y,z); m.rotation.set(rx,ry,rz); parent.add(m); return m;
+}
+function detailSphere(parent,r,x,y,z,mat) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r,16,12),mat);
+  m.position.set(x,y,z); parent.add(m); return m;
+}
+const hoodRim = new THREE.Mesh(new THREE.TorusGeometry(.36,.055,8,24,Math.PI),steel);
+hoodRim.position.set(0,2.13,-.015);
+hoodRim.rotation.set(Math.PI/2,0,Math.PI);
+player.add(hoodRim);
+detailBox(player,1.12,.18,.62,0,1.88,.02,leather);
+for (const side of [-1,1]) {
+  detailBox(player,.42,.22,.55,side*.49,1.72,.015,bronze,0,0,side*-.12);
+  detailBox(player,.11,.5,.12,side*.38,1.38,-.255,steel,0,0,side*.08);
+  detailBox(player,.22,.3,.22,side*.48,1.18,.48,leather);
+}
+detailBox(player,.13,.92,.055,-.18,1.38,-.265,bronze,0,0,-.32);
+detailBox(player,.13,.92,.055,.18,1.38,-.27,bronze,0,0,.32);
+detailBox(player,.34,.34,.12,0,1.43,-.34,darkStone);
+detailSphere(player,.105,0,1.44,-.42,cyan);
+detailSphere(player,.045,0,1.44,-.49,warmGlow);
+detailBox(player,.88,.13,.54,0,.94,0,leather);
+detailBox(player,.18,.16,.08,0,.94,-.3,steel);
+for (const side of [-1,1]) {
+  detailBox(player,.2,.25,.22,side*.48,.96,.02,leather);
+  detailBox(player,.07,.08,.04,side*.48,.98,-.105,warmGlow);
+}
+detailBox(player,.18,.48,.18,.43,1.38,.48,steel,0,0,-.12);
+detailSphere(player,.095,.43,1.68,.48,cyan);
+const antenna = new THREE.Mesh(new THREE.CylinderGeometry(.018,.025,.48,8),steel);
+antenna.position.set(.29,2.02,.36);
+player.add(antenna);
+detailSphere(player,.055,.29,2.27,.36,warmGlow);
+for (const side of [-1,1]) {
+  detailBox(player,.36,.14,.48,side*.27,.12,-.11,leather);
+  detailBox(player,.34,.16,.12,side*.27,.48,-.205,steel);
+}
+
 const dustGeo=new THREE.BufferGeometry();
 const dustPos=new Float32Array(900*3);
 for(let i=0;i<900;i++){
@@ -623,7 +734,7 @@ function animate() {
 
   player.position.addScaledVector(
     movement,
-    delta * 6
+    delta * 5.4
   );
 
   if (movement.length() > 0.05) {
