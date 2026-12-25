@@ -125,7 +125,7 @@ canvas { touch-action: none; }
 <body>
 
 <div id="stage">
-<div id="loading">AWAKENING...</div>
+<div id="loading">AWAKENING... v6</div>
 <div id="title">
 ECHO//REALITY
 <div id="subtitle">THE FORGOTTEN CIVILISATION</div>
@@ -140,6 +140,22 @@ ECHO//REALITY
 <div id="hint">MOVE: JOYSTICK<br>LOOK: DRAG SCREEN</div>
 
 </div>
+
+<script>
+// Show loading problems on screen.
+function showProblem(text) {
+  const box = document.getElementById("loading");
+  box.style.display = "flex";
+  box.style.padding = "24px";
+  box.style.letterSpacing = "0";
+  box.textContent = "v6 problem: " + text;
+}
+window.addEventListener("error", e => showProblem(e.message ? e.message + " (line " + e.lineno + ")" : "a file failed to load"), true);
+setTimeout(() => {
+  const box = document.getElementById("loading");
+  if (box.style.display !== "none" && !box.textContent.startsWith("v6 problem")) showProblem("still loading after 15 seconds; check your internet");
+}, 15000);
+</script>
 
 <script type="module">
 
