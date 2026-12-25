@@ -191,7 +191,14 @@ function layout() {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
 }
-window.addEventListener("resize", layout);
+function relayout() {
+  layout();
+  setTimeout(layout, 150);
+  setTimeout(layout, 500);
+}
+window.addEventListener("resize", relayout);
+window.addEventListener("orientationchange", relayout);
+window.visualViewport?.addEventListener("resize", relayout);
 layout();
 
 // Request landscape on browsers that support orientation locking.
@@ -684,6 +691,37 @@ renderer.toneMappingExposure=.85;
 
 const clock = new THREE.Clock();
 
+// Your echo: repeats what you did 10 seconds ago.
+const ECHO_DELAY = 10;
+const trail = [];
+const ghost = new THREE.MeshBasicMaterial({color:0x63dcff,transparent:true,opacity:.3,depthWrite:false});
+const echo = player.clone();
+echo.traverse(o => { if (o.isMesh) o.material = ghost; });
+echo.visible = false;
+scene.add(echo);
+const echoLimbs = limbs.map(l => ({
+  arm: echo.children[player.children.indexOf(l.arm)],
+  leg: echo.children[player.children.indexOf(l.leg)]
+}));
+
+function updateEcho(t) {
+  trail.push({ t, p: player.position.clone(), r: player.rotation.y,
+    pose: limbs.map(l => [l.arm.rotation.x, l.leg.rotation.x]) });
+  let past = null;
+  while (trail.length && trail[0].t <= t - ECHO_DELAY) past = trail.shift();
+  if (!past) return;
+  if (!echo.visible) {
+    echo.visible = true;
+    document.getElementById("message").textContent = "Something is walking in your footsteps...";
+  }
+  echo.position.copy(past.p);
+  echo.rotation.y = past.r;
+  echoLimbs.forEach((l, i) => {
+    l.arm.rotation.x = past.pose[i][0];
+    l.leg.rotation.x = past.pose[i][1];
+  });
+}
+
 function animate() {
 
   requestAnimationFrame(animate);
@@ -716,7 +754,7 @@ function animate() {
 
   movement.applyAxisAngle(
     new THREE.Vector3(0, 1, 0),
-    -cameraAngle
+    cameraAngle
   );
 
   player.position.addScaledVector(
@@ -727,8 +765,8 @@ function animate() {
   if (movement.length() > 0.05) {
 
     player.rotation.y = Math.atan2(
-      movement.x,
-      movement.z
+      -movement.x,
+      -movement.z
     );
   }
 
@@ -751,6 +789,7 @@ function animate() {
       2 + Math.sin(time * 1.3 + i) * 0.7;
   });
 
+  updateEcho(time);
   updateCamera();
 
   renderer.render(scene, camera);
