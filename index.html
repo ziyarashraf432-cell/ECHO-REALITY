@@ -750,31 +750,6 @@ function updateLevel(t, delta) {
   }
 }
 
-// Solid world: everything at body height blocks the player.
-scene.updateMatrixWorld(true);
-const solids = [];
-scene.traverse(o => {
-  if (!o.isMesh || o === ground || o === door || o === memory || plates.includes(o)) return;
-  for (let q = o; q; q = q.parent) if (q === player || q === echo) return;
-  const b = new THREE.Box3().setFromObject(o);
-  if (b.max.y > .6 && b.min.y < 1.8 && b.max.x-b.min.x >= .5 && b.max.z-b.min.z >= .5) solids.push(b);
-});
-const doorBox = new THREE.Box3().setFromObject(door);
-const walls = () => door.position.y > -3 ? [...solids, doorBox] : solids;
-const blocked = (x,z) => walls().some(b => x > b.min.x-.4 && x < b.max.x+.4 && z > b.min.z-.4 && z < b.max.z+.4);
-
-// Memories hidden across the city, each marked by a beam of light.
-const beamMat = new THREE.MeshBasicMaterial({color:0x63dcff,transparent:true,opacity:.18,depthWrite:false});
-const lost = [[30,20],[-40,-30],[20,-70],[-70,60]].map(([x,z]) => {
-  while (blocked(x,z)) x += 1.5;
-  const c = new THREE.Mesh(memory.geometry, cyan);
-  c.position.set(x,1.6,z); scene.add(c);
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,60,8), beamMat);
-  beam.position.y = 30; c.add(beam);
-  return c;
-});
-let found = 0;
-
 const clock = new THREE.Clock();
 
 // Your echo: repeats what you did 10 seconds ago.
@@ -802,6 +777,31 @@ function updateEcho(t) {
   echo.rotation.y = past.r;
   echoJoints.forEach((j, i) => { j.rotation.x = past.pose[i]; });
 }
+
+// Solid world: everything at body height blocks the player.
+scene.updateMatrixWorld(true);
+const solids = [];
+scene.traverse(o => {
+  if (!o.isMesh || o === ground || o === door || o === memory || plates.includes(o)) return;
+  for (let q = o; q; q = q.parent) if (q === player) return;
+  const b = new THREE.Box3().setFromObject(o);
+  if (b.max.y > .6 && b.min.y < 1.8 && b.max.x-b.min.x >= .5 && b.max.z-b.min.z >= .5) solids.push(b);
+});
+const doorBox = new THREE.Box3().setFromObject(door);
+const walls = () => door.position.y > -3 ? [...solids, doorBox] : solids;
+const blocked = (x,z) => walls().some(b => x > b.min.x-.4 && x < b.max.x+.4 && z > b.min.z-.4 && z < b.max.z+.4);
+
+// Memories hidden across the city, each marked by a beam of light.
+const beamMat = new THREE.MeshBasicMaterial({color:0x63dcff,transparent:true,opacity:.18,depthWrite:false});
+const lost = [[30,20],[-40,-30],[20,-70],[-70,60]].map(([x,z]) => {
+  while (blocked(x,z)) x += 1.5;
+  const c = new THREE.Mesh(memory.geometry, cyan);
+  c.position.set(x,1.6,z); scene.add(c);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,60,8), beamMat);
+  beam.position.y = 30; c.add(beam);
+  return c;
+});
+let found = 0;
 
 function animate() {
 
