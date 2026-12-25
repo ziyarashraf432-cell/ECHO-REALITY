@@ -3,8 +3,9 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>ECHO//REALITY</title>
+<meta name="claude:search" content="ECHO//REALITY is a 3D exploration game in a glowing ruined city. You guide a hooded explorer with a joystick or keyboard and drag to look around. It plays in landscape.">
 
 <style>
 * {
@@ -96,42 +97,16 @@ canvas {
   right: max(18px, env(safe-area-inset-right));
   bottom: max(18px, env(safe-area-inset-bottom));
 }
-#rotateNotice {
-  display: none;
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 14px;
-  padding: 28px;
-  text-align: center;
-  color: #d8efff;
-  background: radial-gradient(ellipse at center, #142b49 0%, #050914 72%);
-  letter-spacing: 2px;
-}
-#rotateNotice .rotateIcon {
-  font-size: 42px;
-  filter: drop-shadow(0 0 14px #55baff);
-  animation: tiltPhone 1.8s ease-in-out infinite;
-}
-@keyframes tiltPhone {
-  0%, 100% { transform: rotate(0deg); }
-  50% { transform: rotate(90deg); }
-}
-@media (orientation: portrait) and (max-width: 900px) {
-  #rotateNotice { display: flex; }
-  #title, #subtitle, #message, #joystick, #hint { opacity: .18; }
-}
-@media (max-height: 430px) and (orientation: landscape) {
-  #title { top: 10px; left: 14px; font-size: 16px; }
-  #subtitle { font-size: 8px; }
-  #message { top: 58px; left: 14px; font-size: 10px; }
-  #joystick { width: 100px; height: 100px; bottom: 12px; left: 16px; }
-  #stick { left: 27px; top: 27px; }
-  #hint { bottom: 10px; right: 14px; font-size: 9px; }
-}
+#stage { position: fixed; top: 0; left: 0; overflow: hidden; transform-origin: 0 0; }
+#stage.short #title { top: 10px; font-size: 16px; }
+#stage.short #message { top: 58px; font-size: 10px; }
+#stage.short #joystick { width: 100px; height: 100px; bottom: 12px; }
+#stage.short #stick { left: 26px; top: 26px; }
+#stage.turned #joystick { left: max(24px, env(safe-area-inset-top)); }
+#stage.turned #hint { right: max(18px, env(safe-area-inset-bottom)); }
+#title, #message { margin-left: env(safe-area-inset-left); }
+#stage.turned #title, #stage.turned #message { margin-left: env(safe-area-inset-top); }
+canvas { touch-action: none; }
 #loading {
   position: absolute;
   inset: 0;
@@ -149,13 +124,8 @@ canvas {
 
 <body>
 
+<div id="stage">
 <div id="loading">AWAKENING...</div>
-<div id="rotateNotice">
-  <div class="rotateIcon">▯</div>
-  <div>ROTATE YOUR DEVICE</div>
-  <small style="color:#91b8d8;letter-spacing:1px">ECHO//REALITY is designed for landscape play</small>
-</div>
-
 <div id="title">
 ECHO//REALITY
 <div id="subtitle">THE FORGOTTEN CIVILISATION</div>
@@ -168,6 +138,8 @@ ECHO//REALITY
 </div>
 
 <div id="hint">MOVE: JOYSTICK<br>LOOK: DRAG SCREEN</div>
+
+</div>
 
 <script type="module">
 
@@ -194,11 +166,6 @@ const renderer = new THREE.WebGLRenderer({
   antialias: true
 });
 
-renderer.setSize(
-  window.innerWidth,
-  window.innerHeight
-);
-
 renderer.setPixelRatio(
   Math.min(window.devicePixelRatio, 1.7)
 );
@@ -206,20 +173,39 @@ renderer.setPixelRatio(
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-document.body.appendChild(renderer.domElement);
+const stage = document.getElementById("stage");
+stage.prepend(renderer.domElement);
+
+// Always landscape: if the screen is upright, turn the whole game sideways.
+let turned = false;
+function layout() {
+  const sw = window.innerWidth, sh = window.innerHeight;
+  turned = sh > sw;
+  const w = Math.max(sw, sh), h = Math.min(sw, sh);
+  stage.style.width = w + "px";
+  stage.style.height = h + "px";
+  stage.style.transform = turned ? `translate(${sw}px, 0) rotate(90deg)` : "none";
+  stage.classList.toggle("turned", turned);
+  stage.classList.toggle("short", h <= 430);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+window.addEventListener("resize", layout);
+layout();
 
 // Request landscape on browsers that support orientation locking.
 // The on-screen rotate prompt is the fallback on other devices.
-async function requestLandscape() {
+async function requestLandscape(e) {
+  if (e.pointerType !== "touch") return;
   try {
-    if (screen.orientation && screen.orientation.lock) {
-      await screen.orientation.lock("landscape");
-    }
+    await document.documentElement.requestFullscreen();
+    await screen.orientation.lock("landscape");
   } catch (error) {
-    // Some browsers only allow orientation lock in installed/fullscreen mode.
+    // Not supported everywhere; layout() already keeps the game sideways.
   }
 }
-window.addEventListener("pointerdown", requestLandscape, {once:true});
+window.addEventListener("pointerup", requestLandscape, {once:true});
 
 // =============================
 // 2. LIGHTING
@@ -485,8 +471,7 @@ let joystickActive = false;
 function resetJoystick() {
   moveX = 0;
   moveY = 0;
-  stick.style.left = "34px";
-  stick.style.top = "34px";
+  stick.style.transform = "none";
   joystickActive = false;
 }
 
@@ -507,8 +492,10 @@ function updateJoystick(e) {
 
   const rect = joystick.getBoundingClientRect();
 
-  const dx = e.clientX - (rect.left + 60);
-  const dy = e.clientY - (rect.top + 60);
+  const sx = e.clientX - (rect.left + rect.width / 2);
+  const sy = e.clientY - (rect.top + rect.height / 2);
+  const dx = turned ? sy : sx;
+  const dy = turned ? -sx : sy;
 
   const distance = Math.min(
     38,
@@ -520,8 +507,7 @@ function updateJoystick(e) {
   const x = Math.cos(angle) * distance;
   const y = Math.sin(angle) * distance;
 
-  stick.style.left = (34 + x) + "px";
-  stick.style.top = (34 + y) + "px";
+  stick.style.transform = `translate(${x}px, ${y}px)`;
 
   moveX = x / 38;
   moveY = y / 38;
@@ -534,18 +520,19 @@ let lastLookX = 0;
 
 renderer.domElement.addEventListener("pointerdown", e => {
   lookActive = true;
-  lastLookX = e.clientX;
+  lastLookX = turned ? e.clientY : e.clientX;
 });
 
 renderer.domElement.addEventListener("pointermove", e => {
 
   if (!lookActive) return;
 
-  const dx = e.clientX - lastLookX;
+  const x = turned ? e.clientY : e.clientX;
+  const dx = x - lastLookX;
 
   cameraAngle -= dx * 0.005;
 
-  lastLookX = e.clientX;
+  lastLookX = x;
 });
 
 renderer.domElement.addEventListener("pointerup", () => {
@@ -768,23 +755,6 @@ function animate() {
 
   renderer.render(scene, camera);
 }
-
-// =============================
-// 12. SCREEN RESIZE
-// =============================
-
-window.addEventListener("resize", () => {
-
-  camera.aspect =
-    window.innerWidth / window.innerHeight;
-
-  camera.updateProjectionMatrix();
-
-  renderer.setSize(
-    window.innerWidth,
-    window.innerHeight
-  );
-});
 
 animate();
 
